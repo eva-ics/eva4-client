@@ -250,11 +250,8 @@ impl EvaClient {
                 std::process::id(),
                 CLIENT_ITERATION.fetch_add(1, atomic::Ordering::SeqCst)
             );
-            let bus = tokio::time::timeout(
-                config.timeout,
-                ipc::Client::connect(&ipc::Config::new(path, &name)),
-            )
-            .await??;
+            let bus = ipc::Client::connect(&ipc::Config::new(path, &name).timeout(config.timeout))
+                .await?;
             let rpc = rpc::RpcClient::new(bus, rpc::DummyHandlers {});
             Ok(Self {
                 name,
