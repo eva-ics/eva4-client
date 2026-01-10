@@ -1,15 +1,14 @@
 use busrt::{
-    ipc,
+    QoS, ipc,
     rpc::{self, Rpc},
-    QoS,
 };
 use eva_common::events::NodeInfo;
 use eva_common::payload::{pack, unpack};
 use eva_common::prelude::*;
-use hyper::{client::HttpConnector, Body, Method, Request};
+use hyper::{Body, Method, Request, client::HttpConnector};
 use hyper_tls::HttpsConnector;
 use rjrpc::{JsonRpcRequest, JsonRpcResponse};
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::atomic;
@@ -237,10 +236,8 @@ impl EvaClient {
                 path: path.to_owned(),
                 request_id: atomic::AtomicU32::new(0),
             };
-            if !has_token {
-                if let ClientKind::Http(ref client) = cl.client {
-                    cl.http_login(client).await?;
-                }
+            if !has_token && let ClientKind::Http(ref client) = cl.client {
+                cl.http_login(client).await?;
             }
             Ok(cl)
         } else {
