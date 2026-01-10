@@ -247,8 +247,11 @@ impl EvaClient {
                 std::process::id(),
                 CLIENT_ITERATION.fetch_add(1, atomic::Ordering::SeqCst)
             );
-            let bus = ipc::Client::connect(&ipc::Config::new(path, &name).timeout(config.timeout))
-                .await?;
+            let mut ipc_config = ipc::Config::new(path, &name).timeout(config.timeout);
+            if let Some(ref token) = config.token {
+                ipc_config = ipc_config.token(token);
+            }
+            let bus = ipc::Client::connect(&ipc_config).await?;
             let rpc = rpc::RpcClient::new(bus, rpc::DummyHandlers {});
             Ok(Self {
                 name,
