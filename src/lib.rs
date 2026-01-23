@@ -133,7 +133,11 @@ impl EvaCloudClient {
         T: DeserializeOwned,
     {
         if node == ".local" || node == self.system_name {
-            self.client.call(target, method, params).await
+            if let Some(params) = params {
+                self.client.call(target, method, params).await
+            } else {
+                self.client.call0(target, method).await
+            }
         } else {
             let mut repl_params: BTreeMap<Value, Value> = if let Some(p) = params {
                 BTreeMap::deserialize(p).map_err(Error::invalid_data)?
