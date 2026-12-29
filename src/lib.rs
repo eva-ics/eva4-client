@@ -5,8 +5,13 @@ use busrt::{
 use eva_common::events::NodeInfo;
 use eva_common::payload::{pack, unpack};
 use eva_common::prelude::*;
-use hyper::{Body, Method, Request, client::HttpConnector};
+use http_body_util::{BodyExt, Full};
+use hyper::{Method, Request, body::Bytes};
 use hyper_tls::HttpsConnector;
+use hyper_util::{
+    client::legacy::{Client, connect::HttpConnector},
+    rt::TokioExecutor,
+};
 use rjrpc::{JsonRpcRequest, JsonRpcResponse};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::BTreeMap;
@@ -17,7 +22,7 @@ use std::time::Duration;
 
 pub type NodeMap = BTreeMap<String, String>;
 
-pub type HttpClient = hyper::Client<HttpsConnector<HttpConnector>>;
+pub type HttpClient = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
 
 static CLIENT_ITERATION: atomic::AtomicUsize = atomic::AtomicUsize::new(1);
 const CT_HEADER: &str = "application/msgpack";
@@ -226,7 +231,7 @@ impl EvaClient {
     pub async fn connect(path: &str, base_name: &str, config: Config) -> EResult<Self> {
         if path.starts_with("http://") || path.starts_with("https://") {
             let https = HttpsConnector::new();
-            let http_client: hyper::Client<_> = hyper::Client::builder()
+            let http_client: HttpClient = Client::builder(TokioExecutor::new())
                 .pool_idle_timeout(config.timeout)
                 .build(https);
             let token = config.token.clone();
@@ -471,10 +476,17 @@ impl EvaClient {
             .method(Method::POST)
             .header(hyper::header::CONTENT_TYPE, CT_HEADER.to_owned())
             .uri(&self.path)
-            .body(Body::from(request.pack().map_err(Error::invalid_data)?))
+            .body(Full::new(Bytes::from(
+                request.pack().map_err(Error::invalid_data)?,
+            )))
             .map_err(Error::io)?;
         let http_res = client.request(http_request).await.map_err(Error::io)?;
-        let http_res_body = hyper::body::to_bytes(http_res).await.map_err(Error::io)?;
+        let http_res_body = http_res
+            .into_body()
+            .collect()
+            .await
+            .map_err(Error::io)?
+            .to_bytes();
         let res = JsonRpcResponse::unpack(&http_res_body, rjrpc::Encoding::MsgPack)
             .map_err(Error::invalid_data)?;
         if u32::try_from(res.id)? == id {
